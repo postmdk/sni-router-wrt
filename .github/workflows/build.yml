@@ -74,6 +74,7 @@ jobs:
           cp -a wrt-repo/sni-router sdk/package/sni-router
           cd sdk
           ./scripts/feeds update base packages || true
+          ./scripts/feeds install libnetfilter-queue libnfnetlink
           ./scripts/feeds install -a -p base || true
 
       - name: Compile sni-router package
