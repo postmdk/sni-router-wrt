@@ -1,0 +1,96 @@
+name: Build OpenWrt Package
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-openwrt:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: openwrt-23.05.6-ramips-mt7621
+            wrt_ver: "23.05.6"
+            target: "ramips"
+            subtarget: "mt7621"
+          - name: openwrt-25.12.6-mediatek-filogic
+            wrt_ver: "25.12.6"
+            target: "mediatek"
+            subtarget: "filogic"
+
+    steps:
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential ca-certificates curl file gawk git libncurses-dev \
+            libssl-dev python3 rsync unzip wget xz-utils zstd
+
+      - name: Checkout sni-router-wrt
+        uses: actions/checkout@v4
+        with:
+          path: wrt-repo
+
+      - name: Cache OpenWrt SDK
+        id: cache-sdk
+        uses: actions/cache@v4
+        with:
+          path: |
+            sdk
+            dl
+          key: openwrt-sdk-${{ matrix.wrt_ver }}-${{ matrix.target }}-${{ matrix.subtarget }}-${{ runner.os }}
+
+      - name: Download and extract OpenWrt SDK
+        run: |
+          BASE_URL="https://downloads.openwrt.org/releases/${{ matrix.wrt_ver }}/targets/${{ matrix.target }}/${{ matrix.subtarget }}"
+          mkdir -p sdk dl
+
+          if [ ! -f "sdk/rules.mk" ]; then
+            curl -fsSL "${BASE_URL}/sha256sums" -o "dl/sha256sums-${{ matrix.wrt_ver }}-${{ matrix.target }}-${{ matrix.subtarget }}"
+            SDK_FILE=$(awk '/openwrt-sdk-.*\.Linux-x86_64\.tar\.(xz|zst)/ {gsub(/^\*/, "", $2); print $2; exit}' "dl/sha256sums-${{ matrix.wrt_ver }}-${{ matrix.target }}-${{ matrix.subtarget }}")
+            test -n "$SDK_FILE"
+
+            if [ ! -f "dl/${SDK_FILE}" ]; then
+              curl -fsSL "${BASE_URL}/${SDK_FILE}" -o "dl/${SDK_FILE}"
+            fi
+
+            case "$SDK_FILE" in
+              *.tar.zst) tar --zstd -xf "dl/${SDK_FILE}" -C sdk --strip-components=1 ;;
+              *.tar.xz)  tar -xf "dl/${SDK_FILE}" -C sdk --strip-components=1 ;;
+              *)         echo "Unsupported archive: $SDK_FILE"; exit 1 ;;
+            esac
+          fi
+
+      - name: Prepare package in SDK
+        run: |
+          rm -rf sdk/package/sni-router
+          cp -a wrt-repo/sni-router sdk/package/sni-router
+          cd sdk
+          ./scripts/feeds update base packages || true
+          ./scripts/feeds install -a -p base || true
+
+      - name: Compile sni-router package
+        run: |
+          cd sdk
+          make defconfig
+          make -j"$(nproc)" package/sni-router/compile V=s
+
+      - name: Collect built packages
+        run: |
+          mkdir -p artifacts/${{ matrix.name }}
+          find sdk/bin -type f \( -name "sni-router*.ipk" -o -name "sni-router*.apk" \) -exec cp -v {} artifacts/${{ matrix.name }}/ \;
+          ls -la artifacts/${{ matrix.name }}/
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: artifacts/${{ matrix.name }}/
+          if-no-files-found: error
