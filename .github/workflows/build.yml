@@ -4,10 +4,6 @@ on:
   push:
     tags:
       - 'v*'
-  workflow_dispatch:
-
-permissions:
-  contents: write
 
 jobs:
   build:
@@ -20,27 +16,39 @@ jobs:
           - distro: "23.05.6"
             target: ramips/mt7621
             name: mipsel_24kc_mt7621_23.05.6
-            base_url: "https://downloads.openwrt.org/releases/23.05.6/targets/ramips/mt7621"
+            sdk_url: "https://downloads.openwrt.org/releases/23.05.6/targets/ramips/mt7621/openwrt-sdk-23.05.6-ramips-mt7621_gcc-12.3.0_musl.Linux-x86_64.tar.xz"
+          - distro: "23.05.6"
+            target: ramips/mt76x8
+            name: mipsel_24kc_mt76x8_23.05.6
+            sdk_url: "https://downloads.openwrt.org/releases/23.05.6/targets/ramips/mt76x8/openwrt-sdk-23.05.6-ramips-mt76x8_gcc-12.3.0_musl.Linux-x86_64.tar.xz"
 
           # --- OpenWrt 24.10.8 ---
           - distro: "24.10.8"
             target: mediatek/filogic
             name: aarch64_cortex-a53_24.10.8
-            base_url: "https://downloads.openwrt.org/releases/24.10.8/targets/mediatek/filogic"
+            sdk_url: "https://downloads.openwrt.org/releases/24.10.8/targets/mediatek/filogic/openwrt-sdk-24.10.8-mediatek-filogic_gcc-13.3.0_musl.Linux-x86_64.tar.zst"
           - distro: "24.10.8"
             target: ramips/mt7621
             name: mipsel_24kc_mt7621_24.10.8
-            base_url: "https://downloads.openwrt.org/releases/24.10.8/targets/ramips/mt7621"
+            sdk_url: "https://downloads.openwrt.org/releases/24.10.8/targets/ramips/mt7621/openwrt-sdk-24.10.8-ramips-mt7621_gcc-13.3.0_musl.Linux-x86_64.tar.zst"
+          - distro: "24.10.8"
+            target: ramips/mt76x8
+            name: mipsel_24kc_mt76x8_24.10.8
+            sdk_url: "https://downloads.openwrt.org/releases/24.10.8/targets/ramips/mt76x8/openwrt-sdk-24.10.8-ramips-mt76x8_gcc-13.3.0_musl.Linux-x86_64.tar.zst"
 
           # --- OpenWrt 25.12.6 ---
           - distro: "25.12.6"
             target: mediatek/filogic
             name: aarch64_cortex-a53_25.12.6
-            base_url: "https://downloads.openwrt.org/releases/25.12.6/targets/mediatek/filogic"
+            sdk_url: "https://downloads.openwrt.org/releases/25.12.6/targets/mediatek/filogic/openwrt-sdk-25.12.6-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64.tar.zst"
           - distro: "25.12.6"
             target: ramips/mt7621
             name: mipsel_24kc_mt7621_25.12.6
-            base_url: "https://downloads.openwrt.org/releases/25.12.6/targets/ramips/mt7621"
+            sdk_url: "https://downloads.openwrt.org/releases/25.12.6/targets/ramips/mt7621/openwrt-sdk-25.12.6-ramips-mt7621_gcc-14.3.0_musl.Linux-x86_64.tar.zst"
+          - distro: "25.12.6"
+            target: ramips/mt76x8
+            name: mipsel_24kc_mt76x8_25.12.6
+            sdk_url: "https://downloads.openwrt.org/releases/25.12.6/targets/ramips/mt76x8/openwrt-sdk-25.12.6-ramips-mt76x8_gcc-14.3.0_musl.Linux-x86_64.tar.zst"
 
     steps:
       - name: Checkout repository
@@ -49,61 +57,47 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential ca-certificates curl file gawk git libncurses-dev \
-            libssl-dev python3 rsync unzip wget xz-utils zstd zlib1g-dev libelf-dev
+          sudo apt-get install -y libncurses-dev gawk git libssl-dev zlib1g-dev libelf-dev wget unzip python3 zstd
 
       - name: Download and Extract OpenWrt SDK
         run: |
-          echo "Fetching sha256sums for ${{ matrix.name }}..."
-          wget -q "${{ matrix.base_url }}/sha256sums" -O sha256sums
-          SDK_FILE=$(awk '/openwrt-sdk-.*\.Linux-x86_64\.tar\.(xz|zst)/ {gsub(/^\*/, "", $2); print $2; exit}' sha256sums)
-          test -n "$SDK_FILE"
-
-          echo "Downloading $SDK_FILE..."
-          wget -q "${{ matrix.base_url }}/${SDK_FILE}" -O sdk.tar
+          echo "Downloading SDK for ${{ matrix.name }}..."
+          wget -q "${{ matrix.sdk_url }}" -O sdk.tar
 
           echo "Extracting SDK..."
-          mkdir -p openwrt-sdk
-          case "$SDK_FILE" in
-            *.tar.zst) tar --zstd -xf sdk.tar -C openwrt-sdk --strip-components=1 ;;
-            *.tar.xz)  tar -xf sdk.tar -C openwrt-sdk --strip-components=1 ;;
-            *)         echo "Unsupported archive: $SDK_FILE"; exit 1 ;;
-          esac
-          rm -f sdk.tar sha256sums
+          tar -xf sdk.tar
+          rm -f sdk.tar
+
+          mv openwrt-sdk-* openwrt-sdk
 
           cd openwrt-sdk
-          # Подключаем репозиторий как локальный фид (внутри лежит каталог sni-router/)
-          echo "src-link sni_router_feed ${{ github.workspace }}" >> feeds.conf.default
-          ./scripts/feeds update base packages
-          ./scripts/feeds install libnetfilter-queue libnfnetlink sni-router
+          echo "src-link sni_router_feed /home/runner/work/$(basename $GITHUB_REPOSITORY)/$(basename $GITHUB_REPOSITORY)" >> feeds.conf.default
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
 
-      - name: Compile package
+      - name: Compile packages
         run: |
           cd openwrt-sdk
           export TERM=xterm-256color
           make defconfig
-          make -j"$(nproc)" package/sni-router/compile V=s
+          make package/sni-router/compile V=s
 
       - name: Prepare Artifacts Directory
         run: |
           mkdir -p compiled-packages
 
-          find openwrt-sdk/bin -type f \( -name "*sni-router*.ipk" -o -name "*sni-router*.apk" \) | while read -r f; do
+          find openwrt-sdk/bin/packages/ -name "*sni-router*.ipk" -o -name "*sni-router*.apk" | while read -r f; do
             filename=$(basename "$f")
             name_without_ext="${filename%.*}"
             ext="${filename##*.}"
-            cp -f "$f" "compiled-packages/${name_without_ext}-${{ matrix.name }}.${ext}"
+            cp "$f" "compiled-packages/${name_without_ext}-${{ matrix.name }}.${ext}"
           done
-
-          ls -la compiled-packages/
 
       - name: Upload Artifacts to Workflow
         uses: actions/upload-artifact@v4
         with:
           name: sni-router-packages-${{ matrix.name }}-${{ matrix.distro }}
           path: compiled-packages/*
-          if-no-files-found: error
 
       - name: Publish Release (on Git Tag)
         uses: softprops/action-gh-release@v1
