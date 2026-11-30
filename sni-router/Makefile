@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=sni-router
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://github.com/postmdk/sni-nfqueue-router.git
@@ -22,7 +22,7 @@ define Package/sni-router
   CATEGORY:=Network
   TITLE:=NFQUEUE L7 SNI/Host policy-based router helper
   URL:=https://github.com/postmdk/sni-nfqueue-router
-  DEPENDS:=+libstdcpp +libnetfilter-queue +libnfnetlink +kmod-nfnetlink-queue +nftables
+  DEPENDS:=+libstdcpp +libnetfilter-queue +libnfnetlink +kmod-nfnetlink-queue +nftables +ip-full
 endef
 
 define Package/sni-router/description
