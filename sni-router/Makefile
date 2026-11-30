@@ -22,7 +22,7 @@ define Package/sni-router
   CATEGORY:=Network
   TITLE:=NFQUEUE L7 SNI/Host policy-based router helper
   URL:=https://github.com/postmdk/sni-nfqueue-router
-  DEPENDS:=+libstdcpp +libnetfilter-queue +libnfnetlink +kmod-nfnetlink-queue +nftables +ip-full
+  DEPENDS:=+libstdcpp +libnetfilter-queue +libnfnetlink +kmod-nft-queue +kmod-nfnetlink-queue +nftables +ip-full
 endef
 
 define Package/sni-router/description
