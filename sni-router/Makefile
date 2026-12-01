@@ -1,12 +1,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=sni-router
-PKG_VERSION:=0.1.0
+PKG_VERSION:=0.2.0
 PKG_RELEASE:=2
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://github.com/postmdk/sni-nfqueue-router.git
-PKG_SOURCE_VERSION:=809ffa48af7566c08f9b6f9b1b73fe39545aec8f
+PKG_SOURCE_VERSION:=d0635fa19c1e25b1881f8e6b590dd84e3dd2b6f1
 PKG_MIRROR_HASH:=skip
 
 PKG_LICENSE:=MIT
