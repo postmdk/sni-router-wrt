@@ -7,6 +7,7 @@ USE_PROCD=1
 CONF="/etc/config/sni-router"
 PROG="/usr/bin/sni_router"
 NFT_TABLE="inet sni_router"
+QUIC_TABLE="inet sni_router_quic"
 
 load_cfg() {
 	config_load "$CONF"
@@ -22,6 +23,18 @@ load_cfg() {
 	config_get_bool IPV6_EN 'main' 'ipv6' 1
 	config_get_bool QUIC_DROP 'main' 'quic_drop' 1
 	config_get_bool VERBOSE_EN 'main' 'verbose' 0
+}
+
+wait_for_queue_free() {
+	local q="${1:-200}"
+	local i=0
+	[ -r /proc/net/netfilter/nfnetlink_queue ] || return 0
+
+	while awk -v q="$q" '$1 == q { found=1 } END { exit (found ? 0 : 1) }' /proc/net/netfilter/nfnetlink_queue 2>/dev/null; do
+		i=$((i + 1))
+		[ "$i" -ge 5 ] && break
+		sleep 1
+	done
 }
 
 setup_routing() {
@@ -73,8 +86,13 @@ add rule ${NFT_TABLE} output meta mark 0x0 ip6 nexthdr tcp tcp dport { 80, 443 }
 EOF
 	fi
 
+	nft delete table ${QUIC_TABLE} >/dev/null 2>&1 || true
 	if [ "${QUIC_DROP}" -eq 1 ]; then
-		nft add rule ${NFT_TABLE} prerouting iifname "${LAN_IFNAME}" udp dport 443 counter drop >/dev/null 2>&1 || true
+		nft -f - <<EOF >/dev/null 2>&1 || true
+add table ${QUIC_TABLE}
+add chain ${QUIC_TABLE} prerouting { type filter hook prerouting priority mangle; policy accept; }
+add rule ${QUIC_TABLE} prerouting iifname "${LAN_IFNAME}" udp dport 443 counter drop
+EOF
 	fi
 }
 
@@ -88,6 +106,7 @@ start_service() {
 	[ -x "${PROG}" ] || return 1
 	[ -f "${HOSTLIST}" ] || return 1
 
+	wait_for_queue_free "${QUEUE_NUM}"
 	setup_routing
 	setup_nft
 
@@ -98,6 +117,7 @@ start_service() {
 		--mark "${TUNNEL_MARK}"
 	[ "${VERBOSE_EN}" -eq 1 ] && procd_append_param command --verbose
 
+	procd_set_param term_timeout 3
 	procd_set_param respawn 3600 5 0
 	procd_set_param stdout 1
 	procd_set_param stderr 1
@@ -107,6 +127,7 @@ start_service() {
 stop_service() {
 	cleanup_nft
 	cleanup_routing
+	wait_for_queue_free "${QUEUE_NUM}"
 }
 
 reload_service() {
