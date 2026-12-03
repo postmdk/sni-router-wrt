@@ -13,10 +13,10 @@ jobs:
       matrix:
         include:
           # --- OpenWrt 23.05.6 ---
-#          - distro: "23.05.6"
-#            target: ramips/mt7621
-#            name: mipsel_24kc_mt7621_23.05.6
-#            sdk_url: "https://downloads.openwrt.org/releases/23.05.6/targets/ramips/mt7621/openwrt-sdk-23.05.6-ramips-mt7621_gcc-12.3.0_musl.Linux-x86_64.tar.xz"
+          - distro: "23.05.6"
+            target: ramips/mt7621
+            name: mipsel_24kc_mt7621_23.05.6
+            sdk_url: "https://downloads.openwrt.org/releases/23.05.6/targets/ramips/mt7621/openwrt-sdk-23.05.6-ramips-mt7621_gcc-12.3.0_musl.Linux-x86_64.tar.xz"
 #          - distro: "23.05.6"
 #            target: ramips/mt76x8
 #            name: mipsel_24kc_mt76x8_23.05.6
