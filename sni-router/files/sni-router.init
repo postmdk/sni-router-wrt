@@ -91,7 +91,8 @@ EOF
 		nft -f - <<EOF >/dev/null 2>&1 || true
 add table ${QUIC_TABLE}
 add chain ${QUIC_TABLE} prerouting { type filter hook prerouting priority mangle; policy accept; }
-add rule ${QUIC_TABLE} prerouting iifname "${LAN_IFNAME}" udp dport 443 counter drop
+#add rule ${QUIC_TABLE} prerouting iifname "${LAN_IFNAME}" udp dport 443 counter drop
+add rule ${QUIC_TABLE} prerouting iifname "${LAN_IFNAME}" udp dport 443 meta mark set 0x10 counter reject
 EOF
 	fi
 }
